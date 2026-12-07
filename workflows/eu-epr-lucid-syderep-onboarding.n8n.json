@@ -1,0 +1,94 @@
+{
+  "name": "EU EPR LUCID + SYDEREP Merchant Onboarding",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "epr-merchant-onboarding",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-in",
+      "name": "Marketplace Seller Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/yoggu~eu-epr-lucid-syderep-verifier/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "token", "value": "={{$env.APIFY_TOKEN}}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"entities\": [\n    {\n      \"entityId\": \"{{ $json.body.sellerId || 'SELLER-001' }}\",\n      \"targetCountry\": \"{{ $json.body.targetCountry || 'DE' }}\",\n      \"producerCountry\": \"{{ $json.body.producerCountry || 'ES' }}\",\n      \"companyName\": \"{{ $json.body.companyName }}\",\n      \"eprNumber\": \"{{ $json.body.eprNumber }}\",\n      \"vatNumber\": \"{{ $json.body.vatNumber }}\",\n      \"annualPackagingKg\": {{ $json.body.annualPackagingKg || 1000 }}\n    }\n  ],\n  \"enableLiveLookup\": true,\n  \"fetchLucidBrands\": true\n}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "apify-epr",
+      "name": "Verify LUCID & SYDEREP (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.compliant === true }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "check-compliant",
+      "name": "Is EPR Compliant?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [760, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"approved\": true, \"status\": $json.liveLookupStatus, \"registry\": $json.registryName } }}"
+      },
+      "id": "respond-ok",
+      "name": "Approve Seller Onboarding",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1020, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"approved\": false, \"status\": $json.liveLookupStatus, \"issues\": $json.issues } }}"
+      },
+      "id": "respond-hold",
+      "name": "Hold Seller for EPR Fix",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1020, 400]
+    }
+  ],
+  "connections": {
+    "Marketplace Seller Webhook": {
+      "main": [[{ "node": "Verify LUCID & SYDEREP (Apify)", "type": "main", "index": 0 }]]
+    },
+    "Verify LUCID & SYDEREP (Apify)": {
+      "main": [[{ "node": "Is EPR Compliant?", "type": "main", "index": 0 }]]
+    },
+    "Is EPR Compliant?": {
+      "main": [
+        [{ "node": "Approve Seller Onboarding", "type": "main", "index": 0 }],
+        [{ "node": "Hold Seller for EPR Fix", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": false }
+}

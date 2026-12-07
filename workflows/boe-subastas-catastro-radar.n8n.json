@@ -1,0 +1,83 @@
+{
+  "name": "Spain BOE Auctions & Catastro Distressed Radar",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 6 }]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/yoggu~spain-boe-auctions-cadastre-enricher/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "token", "value": "={{$env.APIFY_TOKEN}}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"sources\": [\"boe\", \"seg_social\", \"aliseda\", \"escrapalia\"],\n  \"province\": \"Madrid\",\n  \"assetType\": \"all\",\n  \"minDiscountPct\": 30,\n  \"enrichCadastre\": true,\n  \"limit\": 24\n}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "apify-boe-radar",
+      "name": "Run BOE + Catastro Radar (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.discountPct || 0 }}",
+              "operation": "largerEqual",
+              "value2": 35
+            }
+          ]
+        }
+      },
+      "id": "filter-high-discount",
+      "name": "Filter Discount >= 35%",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SLACK_WEBHOOK_URL}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"🏠 *Oportunidad Subasta BOE/Distressed* ({{ $json.source }}): {{ $json.title || $json.address }} | Descuento: {{ $json.discountPct }}% | Catastro: {{ $json.cadastreRef || 'N/A' }} ({{ $json.surfaceM2 || '?' }} m²) | Pujas LEC 50%/70%: {{ $json.bid50Eur || '?' }}€ / {{ $json.bid70Eur || '?' }}€ | {{ $json.url }}\"\n}"
+      },
+      "id": "notify-slack",
+      "name": "Send Deal Alert (Slack)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 220]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [[{ "node": "Run BOE + Catastro Radar (Apify)", "type": "main", "index": 0 }]]
+    },
+    "Run BOE + Catastro Radar (Apify)": {
+      "main": [[{ "node": "Filter Discount >= 35%", "type": "main", "index": 0 }]]
+    },
+    "Filter Discount >= 35%": {
+      "main": [[{ "node": "Send Deal Alert (Slack)", "type": "main", "index": 0 }], []]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": false }
+}

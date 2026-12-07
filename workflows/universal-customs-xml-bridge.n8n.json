@@ -1,0 +1,64 @@
+{
+  "name": "Universal Customs XML Bridge (ICS2 + customs.bigde.live)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "customs-xml-preflight",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-customs",
+      "name": "ERP Shipment Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/yoggu~eu-ics2-stopwords-hs6-eori-validator/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "token", "value": "={{$env.APIFY_TOKEN}}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"cargoLines\": {{ JSON.stringify($json.body.cargoLines || []) }},\n  \"enableLiveEoriLookup\": true,\n  \"strictMode\": true\n}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "apify-ics2",
+      "name": "Validate ICS2 Stop-Words & EORI (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://customs.bigde.live/api/validate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"manifest\": {{ JSON.stringify($json) }},\n  \"source\": \"n8n-universal-customs-bridge\"\n}",
+        "options": { "timeout": 60000 }
+      },
+      "id": "bigde-customs",
+      "name": "Bridge to customs.bigde.live",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 300]
+    }
+  ],
+  "connections": {
+    "ERP Shipment Webhook": {
+      "main": [[{ "node": "Validate ICS2 Stop-Words & EORI (Apify)", "type": "main", "index": 0 }]]
+    },
+    "Validate ICS2 Stop-Words & EORI (Apify)": {
+      "main": [[{ "node": "Bridge to customs.bigde.live", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": false }
+}
